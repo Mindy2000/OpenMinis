@@ -42,6 +42,9 @@ enum SyncV2Bootstrap {
     /// Override via the `cloudSync.v2.enabled` UserDefaults key directly
     /// during development.
     static var isEnabled: Bool {
+#if MINIS_PERSONAL_TEAM
+        return false
+#else
         let key = "cloudSync.v2.enabled"
         if UserDefaults.standard.object(forKey: key) == nil {
             // Inherit from v1 if the user ever interacted with that
@@ -62,6 +65,7 @@ enum SyncV2Bootstrap {
             return inherited
         }
         return UserDefaults.standard.bool(forKey: key)
+#endif
     }
 
     static func setEnabled(_ enabled: Bool) {

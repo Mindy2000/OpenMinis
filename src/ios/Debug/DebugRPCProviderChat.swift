@@ -32,8 +32,11 @@ private func iso8601(_ date: Date) -> String {
 enum DebugRPCProvider {
 
     static func types() -> [String: Any] {
-        let allTypes = ProviderType.allCases.map { type -> [String: Any] in
+        let allTypes = ProviderType.allCases.filter { $0.supportsCredentialInThisBuild(.apiKey) }.map { type -> [String: Any] in
             let supportedCreds: [String]
+#if MINIS_PERSONAL_TEAM
+            supportedCreds = type.isUnsupported ? [] : ["apiKey"]
+#else
             switch type {
             case .openAI, .anthropic: supportedCreds = ["apiKey", "oauth"]
             case .gemini, .antigravity: supportedCreds = ["oauth"]
@@ -45,6 +48,7 @@ enum DebugRPCProvider {
             case .githubCopilot: supportedCreds = ["oauth"]
             case .unsupported: supportedCreds = []
             }
+#endif
             let customBaseSupported: Bool
             switch type {
             case .openAI, .openRouter, .openAIResponses, .gemini, .xAI, .kimiCode: customBaseSupported = true
@@ -82,6 +86,9 @@ enum DebugRPCProvider {
         let credentialRaw = (params["credentialType"] as? String) ?? "apiKey"
         guard let credentialType = ProviderCredential(rawValue: credentialRaw) else {
             throw DebugRPCErr(-32602, "Unknown credentialType: \(credentialRaw)")
+        }
+        guard providerType.supportsCredentialInThisBuild(credentialType) else {
+            throw DebugRPCErr(-32602, "This build supports API key providers only.")
         }
         let apiKey = params["apiKey"] as? String
         let oauthToken = params["oauthToken"] as? String
@@ -1108,7 +1115,32 @@ enum DebugRPCChat {
         return ["sessionId": id, "count": dicts.count, "messages": dicts]
     }
 
+    private static var promptReceipts: [String: (Date, [String: Any])] = [:]
+    private static var pendingPromptIDs: Set<String> = []
+
     static func prompt(params: [String: Any]) async throws -> [String: Any] {
+        let requestID = params["requestId"] as? String
+        promptReceipts = promptReceipts.filter { Date().timeIntervalSince($0.value.0) < 600 }
+        // Returning an existing receipt never starts work. It must remain available
+        // after the original acceptance deadline and while the app is backgrounded.
+        if let requestID, let receipt = promptReceipts[requestID] { return receipt.1 }
+        if let expiry = params["requestExpiresAt"] as? Double, expiry < Date().timeIntervalSince1970 {
+            throw DebugRPCErr(-32022, "Prompt expired before acceptance; no new task was started.")
+        }
+        guard UIApplication.shared.applicationState == .active else {
+            throw DebugRPCErr(-32020, "Bring Minis to the foreground before submitting a new prompt.")
+        }
+        if let requestID, !pendingPromptIDs.insert(requestID).inserted {
+            throw DebugRPCErr(-32021, "This request is already being accepted. Do not submit another task.")
+        }
+        defer { if let requestID { pendingPromptIDs.remove(requestID) } }
+        func receipt(_ result: [String: Any]) -> [String: Any] {
+            if let requestID {
+                if promptReceipts.count >= 64 { promptReceipts.removeAll() }
+                promptReceipts[requestID] = (Date(), result)
+            }
+            return result
+        }
         let prompt = try require(params["prompt"] as? String, "prompt")
         let modelEntryId = params["modelEntryId"] as? String
         let modelGroupId = params["modelGroupId"] as? String
@@ -1213,7 +1245,7 @@ enum DebugRPCChat {
             let didFinish = await waitForCompletion(vm: vm, timeout: waitTimeout)
             let responseText = lastAssistantText(vm: vm)
             let usage = lastTokenUsageDict(vm: vm)
-            return [
+            return receipt([
                 "sessionId": sid,
                 "isNewSession": isNewSession,
                 "modelName": modelName,
@@ -1222,9 +1254,9 @@ enum DebugRPCChat {
                 "responseText": responseText,
                 "userMessageId": userMessageId,
                 "tokenUsage": usage as Any,
-            ]
+            ])
         } else {
-            return [
+            return receipt([
                 "sessionId": sid,
                 "isNewSession": isNewSession,
                 "modelName": modelName,
@@ -1232,7 +1264,7 @@ enum DebugRPCChat {
                 "prompt": prompt,
                 "responseText": NSNull(),
                 "userMessageId": userMessageId,
-            ]
+            ])
         }
     }
 

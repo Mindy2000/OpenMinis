@@ -431,6 +431,11 @@ extension AIChatViewModel {
         }()
 
         do {
+#if MINIS_PERSONAL_TEAM
+            try await PersonalExecutionScope.authorize(tool: tu.name, arguments: toolArgs, sessionID: sessionId)
+            try Task.checkCancellation()
+            if userDidCancel { throw CancellationError() }
+#endif
         switch tu.name {
         case "shell_execute":
             let (command, timeout, delay) = parseToolInput(from: argsJson)
@@ -449,9 +454,16 @@ extension AIChatViewModel {
             ctLogger.info("[OffloadPerm] shell command: \(command)")
             if let offloadCmd = OffloadPermissionManager.extractOffloadCommand(from: command) {
                 ctLogger.info("[OffloadPerm] matched offload: \(offloadCmd), level: \(OffloadPermissionManager.shared.permissionLevel(for: offloadCmd).rawValue)")
+#if MINIS_PERSONAL_TEAM
+                let confirmEach = ["apple-calendar", "apple-reminders", "apple-bluetooth"].contains(offloadCmd)
+#else
+                let confirmEach = false
+#endif
                 let permResult = await OffloadPermissionManager.shared.checkPermission(
-                    for: offloadCmd, sessionId: self.sessionId, fullCommand: command
+                    for: offloadCmd, sessionId: self.sessionId, fullCommand: command, singleUse: confirmEach
                 )
+                try Task.checkCancellation()
+                if userDidCancel { throw CancellationError() }
                 if case .denied(let msg) = permResult {
                     ctLogger.info("[OffloadPerm] DENIED: \(offloadCmd)")
                     toolOutput = msg

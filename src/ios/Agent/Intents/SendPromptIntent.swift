@@ -43,6 +43,13 @@ struct SendPromptIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<SendPromptResult> & ProvidesDialog {
+#if MINIS_PERSONAL_TEAM
+        if Bundle.main.object(forInfoDictionaryKey: "MinisPersonalBuild") as? Bool == true {
+            throw NSError(domain: "MinisPersonal.Shortcuts", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "个人版首版已关闭通过快捷指令自动运行任务。"
+            ])
+        }
+#endif
         // Ensure BackgroundKeepAliveManager is set up
         BackgroundKeepAliveManager.shared.setup()
 
@@ -397,7 +404,8 @@ enum ShortcutNotification {
         // intent's return timing is unchanged.
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+            // Completion/start notifications must not request permission over another app.
+            // Permission is requested only from the explicit Settings action.
         }
 
         // Register category (idempotent)

@@ -29,6 +29,7 @@ struct PermissionRequest: Identifiable {
     let description: String
     /// The full shell command string, e.g. "apple-healthkit query --type steps"
     let fullCommand: String
+    var singleUse: Bool = false
     let continuation: CheckedContinuation<Bool, Never>
 
     /// Parse the command arguments into displayable key-value pairs.
@@ -121,7 +122,8 @@ let OFFLOAD_GLOBAL_SESSION_ID = "offload-global"
 final class OffloadPermissionManager: ObservableObject {
     static let shared = OffloadPermissionManager()
 
-    static let allCommands: [OffloadCommandInfo] = [
+    static let allCommands: [OffloadCommandInfo] = {
+        let commands: [OffloadCommandInfo] = [
         // Privacy — user-configurable
         .init(name: "apple-healthkit", displayLabel: "HealthKit", description: "Steps, heart rate, sleep, and other health records", category: .privacy, showInSettings: true),
         .init(name: "apple-calendar", displayLabel: "Calendar", description: "Events, schedules, and calendar details", category: .privacy, showInSettings: true),
@@ -144,17 +146,27 @@ final class OffloadPermissionManager: ObservableObject {
         .init(name: "apple-weather", displayLabel: "Weather", description: "", category: .system, showInSettings: false),
         .init(name: "apple-nlp", displayLabel: "NLP", description: "", category: .system, showInSettings: false),
         .init(name: "apple-vision", displayLabel: "Vision", description: "", category: .system, showInSettings: false),
-    ]
+        ]
+#if MINIS_PERSONAL_TEAM
+        return commands.filter { !PersonalFeatureDefaults.unavailableNativeTools.contains($0.name) } + [
+            .init(name: "apple-bluetooth", displayLabel: "蓝牙设备", description: "扫描、连接或操作你授权的蓝牙设备", category: .privacy, showInSettings: true)
+        ]
+#else
+        return commands
+#endif
+    }()
 
     @Published var pendingRequest: PermissionRequest?
+    private var queuedRequests: [PermissionRequest] = []
+    private var transitioningRequest = false
 
     /// Per-session "Ask Once" grants: [sessionId: Set<commandName>]
     private var sessionGrants: [String: Set<String>] = [:]
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private let logger = AppLogger(category: "OffloadPermission")
 
-    private init() {}
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     // MARK: - Storage
 
@@ -163,12 +175,21 @@ final class OffloadPermissionManager: ObservableObject {
     }
 
     func permissionLevel(for command: String) -> OffloadPermissionLevel {
-        let raw = defaults.integer(forKey: defaultsKey(for: command))
-        return OffloadPermissionLevel(rawValue: raw) ?? .bypass
+        if let raw = defaults.object(forKey: defaultsKey(for: command)) as? Int,
+           let level = OffloadPermissionLevel(rawValue: raw) { return level }
+#if MINIS_PERSONAL_TEAM
+        switch command {
+        case "personal-scope.commands", "personal-scope.browser", "apple-calendar", "apple-reminders", "apple-bluetooth":
+            return .askOnce
+        default: break
+        }
+#endif
+        return .bypass
     }
 
     func setPermissionLevel(_ level: OffloadPermissionLevel, for command: String) {
         defaults.set(level.rawValue, forKey: defaultsKey(for: command))
+        sessionGrants = sessionGrants.mapValues { $0.subtracting([command]) }
     }
 
     func setAllBypass() {
@@ -223,7 +244,7 @@ final class OffloadPermissionManager: ObservableObject {
 
     // MARK: - Permission Check
 
-    func checkPermission(for command: String, sessionId: String?, fullCommand: String = "") async -> PermissionResult {
+    func checkPermission(for command: String, sessionId: String?, fullCommand: String = "", singleUse: Bool = false, displayLabel: String? = nil, explanation: String? = nil) async -> PermissionResult {
         // Mirror Android: prefer the caller-supplied session id; fall back to the
         // global bucket when the chat hasn't bound a session yet (or when invoked
         // outside chat). This keeps `Ask Once` grants per-session when possible
@@ -242,37 +263,35 @@ final class OffloadPermissionManager: ObservableObject {
 
         case .askOnce:
             // Check session grant
-            if sessionGrants[sessionId]?.contains(command) == true {
+            if !singleUse, sessionGrants[sessionId]?.contains(command) == true {
                 return .allowed
             }
 
             let cmdInfo = Self.allCommands.first(where: { $0.name == command })
-            let displayLabel = cmdInfo?.displayLabel ?? command
-            let description = cmdInfo?.description ?? ""
-
-            let allowed = await withCheckedContinuation { continuation in
-                let request = PermissionRequest(
-                    id: UUID().uuidString,
-                    commandName: command,
-                    displayLabel: displayLabel,
-                    description: description,
-                    fullCommand: fullCommand,
-                    continuation: continuation
-                )
-                self.pendingRequest = request
-
-                // 30s timeout
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 30_000_000_000)
-                    if self.pendingRequest?.id == request.id {
-                        self.pendingRequest = nil
-                        continuation.resume(returning: false)
+            let requestID = UUID().uuidString
+            let allowed = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    guard !Task.isCancelled else { continuation.resume(returning: false); return }
+                    let request = PermissionRequest(
+                        id: requestID, commandName: command,
+                        displayLabel: displayLabel ?? cmdInfo?.displayLabel ?? command,
+                        description: explanation ?? cmdInfo?.description ?? "",
+                        fullCommand: fullCommand, singleUse: singleUse, continuation: continuation
+                    )
+                    // Concurrent tools must not overwrite each other's continuation.
+                    self.queuedRequests.append(request)
+                    self.presentNextRequest()
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 60_000_000_000)
+                        self.respond(to: requestID, allowed: false)
                     }
                 }
+            } onCancel: {
+                Task { @MainActor in self.respond(to: requestID, allowed: false) }
             }
 
             if allowed {
-                sessionGrants[sessionId, default: []].insert(command)
+                if !singleUse { sessionGrants[sessionId, default: []].insert(command) }
                 logger.info("Permission granted (Ask Once): \(command)")
                 return .allowed
             } else {
@@ -288,10 +307,26 @@ final class OffloadPermissionManager: ObservableObject {
 
     // MARK: - UI Response
 
+    private func presentNextRequest() {
+        guard !transitioningRequest, pendingRequest == nil, !queuedRequests.isEmpty else { return }
+        pendingRequest = queuedRequests.removeFirst()
+    }
+
     func respond(to requestId: String, allowed: Bool) {
-        guard let request = pendingRequest, request.id == requestId else { return }
-        pendingRequest = nil
-        request.continuation.resume(returning: allowed)
+        if let request = pendingRequest, request.id == requestId {
+            transitioningRequest = true
+            pendingRequest = nil
+            request.continuation.resume(returning: allowed)
+            // Let SwiftUI dismiss the old sheet before presenting the next one.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                self.transitioningRequest = false
+                self.presentNextRequest()
+            }
+        } else if let index = queuedRequests.firstIndex(where: { $0.id == requestId }) {
+            let request = queuedRequests.remove(at: index)
+            request.continuation.resume(returning: allowed)
+        }
     }
 
     // MARK: - Session Reset

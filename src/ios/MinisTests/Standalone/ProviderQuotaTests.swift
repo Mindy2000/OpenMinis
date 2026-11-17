@@ -812,10 +812,15 @@ check("Claude OAuth replies feed the passive sink (OAuthURLProtocol didReceive r
       && oauthHTTP.contains("quotaInstanceId = tokenBox.quotaInstanceId"))
 check("Codex replies feed the passive sink (streamRaw, errors included)",
       openaiProv.contains("if isCodexOAuth, let http = response as? HTTPURLResponse {\n            QuotaObservationSink.recordCodexResponse(instanceId: quotaInstanceId, response: http)"))
-check("both factories tag Claude and Codex OAuth providers with their instance",
-      factory.contains("quotaInstanceId: iid") && agentFactory.contains("quotaInstanceId: iid")
-      && factory.components(separatedBy: ".quotaInstanceId = iid").count - 1 == 2
-      && agentFactory.components(separatedBy: ".quotaInstanceId = iid").count - 1 == 2)
+check("shared factory tags Claude and both Codex OAuth paths with their instance",
+      factory.contains("quotaInstanceId: iid")
+      && factory.components(separatedBy: ".quotaInstanceId = iid").count - 1 == 2)
+// The agent factory now delegates construction instead of duplicating OAuth
+// branches. Verify that all three delegates preserve the resolved instance.
+check("agent factory delegates quota-aware Claude and Codex construction with the instance",
+      agentFactory.contains("LLMProviderFactory.makeAnthropicProvider(instance: instance, model: entry.model)")
+      && agentFactory.contains("LLMProviderFactory.makeOpenAIProvider(instance: instance, model: entry.model)")
+      && agentFactory.contains("LLMProviderFactory.makeOpenAIResponsesProvider(instance: instance, model: entry.model)"))
 check("subscription subjects keyed by instance (token rotates), token fetched only after the gates",
       store.contains("Self.subscriptionSubject(vendor: adapter.vendor, instanceId: instanceId)")
       && store.contains("guard let credential = await credentialSource() else {"))

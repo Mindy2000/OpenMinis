@@ -87,7 +87,11 @@ final class ICloudBackupManager: ObservableObject {
     // MARK: - iCloud Container
 
     private var iCloudContainerURL: URL? {
-        fm.url(forUbiquityContainerIdentifier: containerID)
+#if MINIS_PERSONAL_TEAM
+        return nil
+#else
+        return fm.url(forUbiquityContainerIdentifier: containerID)
+#endif
     }
 
     var isICloudAvailable: Bool { iCloudContainerURL != nil }

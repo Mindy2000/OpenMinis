@@ -22,7 +22,8 @@ final class DebugServer: @unchecked Sendable {
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = port.bigEndian
-        addr.sin_addr.s_addr = INADDR_ANY
+        // Personal builds expose management methods only to this device.
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
 
         let bindResult = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
@@ -42,7 +43,7 @@ final class DebugServer: @unchecked Sendable {
         }
 
         self.listenSocket = fd
-        print("[DebugServer] Listening on http://0.0.0.0:\(port)")
+        print("[DebugServer] Listening on http://127.0.0.1:\(port)")
 
         // Initialize inspector + RPC on main actor, then start accept loop
         Task { @MainActor in

@@ -73,6 +73,9 @@ private let draftLog = AppLogger(category: "DraftSession")
 /// Sheets triggered from the toolbar menu, consolidated into a single `.sheet(item:)`.
 enum ToolSheet: String, Identifiable {
     case settings
+#if MINIS_PERSONAL_TEAM
+    case personalControl
+#endif
     case rootfsManagement
     case browser
     case browserManagement
@@ -786,12 +789,30 @@ struct ContentView: View {
             CrashBreadcrumbs.setSlot("sheet", value: shown ? "terminal" : "none")
         }
         .sheet(isPresented: $showAlarmList, onDismiss: { fetchAlarmsIfNeeded() }) {
+#if MINIS_PERSONAL_TEAM
+            Text("个人版首版已关闭系统闹钟。")
+#else
             AlarmListView()
+#endif
         }
         .sheet(item: $activeToolSheet) { sheet in
             switch sheet {
             case .settings:
                 SettingsSheet(showTerminal: $showTerminal)
+#if MINIS_PERSONAL_TEAM
+            case .personalControl:
+                NavigationStack {
+                    PersonalControlCenter {
+                        activeToolSheet = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showTerminal = true }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { activeToolSheet = nil }
+                        }
+                    }
+                }
+#endif
             case .rootfsManagement:
                 NavigationStack {
                     RootfsManagementView()

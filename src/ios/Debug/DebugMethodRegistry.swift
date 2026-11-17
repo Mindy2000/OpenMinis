@@ -1383,6 +1383,8 @@ enum DebugMethodRegistry {
             name: "chat.prompt",
             description: "Send a prompt to a new or existing session. Equivalent to SendPromptIntent.",
             params: [
+                ParamSpec(name: "requestId", type: "string", required: false, default: nil, description: "Idempotency key for retries in this app process; receipts retained for 10 minutes."),
+                ParamSpec(name: "requestExpiresAt", type: "double", required: false, default: nil, description: "Unix timestamp; expired requests cannot start a new task. New prompts require Minis foreground."),
                 ParamSpec(name: "prompt", type: "string", required: true, default: nil, description: "User message text."),
                 ParamSpec(name: "sessionId", type: "string", required: false, default: nil, description: "Existing session to continue. Omit to create a new session."),
                 ParamSpec(name: "attachments", type: "[object]", required: false, default: nil, description: "Array of {name, data, mime?} where data is base64."),

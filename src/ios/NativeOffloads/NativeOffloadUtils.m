@@ -6,6 +6,7 @@
 //
 
 #import "NativeOffloadUtils.h"
+#import <UIKit/UIKit.h>
 #include "kernel/fs.h"
 #include "kernel/task.h"
 #include "fs/fd.h"
@@ -390,4 +391,80 @@ uint64_t noff_current_fs_context(void) {
     // the task that exec'd the offloaded binary.
     if (current == NULL || current->group == NULL) return 0;
     return current->group->fs_context;
+}
+
+BOOL noff_reject_personal_build(NSString *tool, int stdout_fd) {
+    if (![[NSBundle.mainBundle objectForInfoDictionaryKey:@"MinisPersonalBuild"] boolValue]) return NO;
+    noff_emit_json(stdout_fd, noff_json_error(tool, @"unavailable", NOFF_ERR_NOT_AVAILABLE,
+        @"This feature is unavailable in this personal build. Chat, local files and phone control remain available."), YES, NO);
+    return YES;
+}
+
+static BOOL noff_event_write_interrupted(void) {
+    if (!current || !current->sighand) return YES;
+    lock(&current->sighand->lock);
+    sigset_t_ pending = current->pending;
+    unlock(&current->sighand->lock);
+    return sigset_has(pending, SIGINT_) || sigset_has(pending, SIGTERM_) || sigset_has(pending, SIGKILL_);
+}
+
+BOOL noff_confirm_personal_event_write(NSString *tool, NSString *action, int argc, char **argv) {
+    if (![[NSBundle.mainBundle objectForInfoDictionaryKey:@"MinisPersonalBuild"] boolValue]) return YES;
+    if (NSThread.isMainThread || noff_event_write_interrupted()) return NO;
+    NSMutableArray<NSString *> *arguments = [NSMutableArray array];
+    for (int i = 1; i < argc; ++i) {
+        NSString *value = [NSString stringWithUTF8String:argv[i]];
+        if (!value) return NO;
+        [arguments addObject:value];
+    }
+    NSData *data = [NSJSONSerialization dataWithJSONObject:arguments options:NSJSONWritingPrettyPrinted error:NULL];
+    NSString *details = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+    if (!details.length || details.length > 1400) return NO;
+
+    dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+    __block BOOL allowed = NO;
+    __block BOOL expired = NO; // main queue only
+    __block UIAlertController *alert = nil;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (expired || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+            dispatch_semaphore_signal(answered);
+            return;
+        }
+        UIWindow *keyWindow = nil;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
+            for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+                if (window.isKeyWindow) { keyWindow = window; break; }
+            }
+            if (keyWindow) break;
+        }
+        UIViewController *presenter = keyWindow.rootViewController;
+        while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+        if (!presenter.viewIfLoaded.window || [presenter isKindOfClass:UIAlertController.class]) {
+            dispatch_semaphore_signal(answered);
+            return;
+        }
+        alert = [UIAlertController alertControllerWithTitle:@"确认修改系统数据"
+            message:[NSString stringWithFormat:@"%@ · %@\n%@", tool, action, details]
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *choice) {
+            dispatch_semaphore_signal(answered);
+        }]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"允许这一次" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *choice) {
+            allowed = !expired && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+            dispatch_semaphore_signal(answered);
+        }]];
+        [presenter presentViewController:alert animated:YES completion:nil];
+    });
+
+    for (int attempt = 0; attempt < 100 && !noff_event_write_interrupted(); ++attempt) {
+        if (dispatch_semaphore_wait(answered, dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC)) == 0) {
+            return allowed && !noff_event_write_interrupted();
+        }
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        expired = YES;
+        [alert dismissViewControllerAnimated:YES completion:nil];
+    });
+    return NO;
 }

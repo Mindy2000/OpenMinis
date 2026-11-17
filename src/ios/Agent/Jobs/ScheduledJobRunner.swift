@@ -28,11 +28,19 @@ enum ScheduledJobRunner {
     /// already claimed the fire: the pending run planned for that slot fires
     /// at once through this same timer loop, and the schedule then continues
     /// exactly as after a timer fire.
+    private static var isSupportedInThisBuild: Bool {
+#if MINIS_PERSONAL_TEAM
+        false
+#else
+        true
+#endif
+    }
+
     static func arm(_ job: AgentJob, firstFireAt: Date? = nil, runNowSlot: Date? = nil) {
         let preclaimed = runNowSlot != nil
         job.task?.cancel()
         job.task = nil
-        guard job.isEnabled, job.state == .pending else {
+        guard Self.isSupportedInThisBuild, job.isEnabled, job.state == .pending else {
             logger.info("[Sched] not arming \(job.logLabel) enabled=\(job.isEnabled)")
             if preclaimed { job.fireInFlight = false }
             return
@@ -211,7 +219,7 @@ enum ScheduledJobRunner {
     /// Returns whether the run was started.
     @discardableResult
     static func runNow(_ job: AgentJob, expectedRun: Int? = nil) -> Bool {
-        guard ScheduledFireClaim.isSameRun(expected: expectedRun, current: runsDone(job)),
+        guard Self.isSupportedInThisBuild, ScheduledFireClaim.isSameRun(expected: expectedRun, current: runsDone(job)),
               canRunNow(job), let slot = job.nextFireAt, claimFire(job) else {
             logger.info("[Sched] RUN NOW \(job.logLabel) refused — run already started, queued, or nothing to run")
             return false
@@ -300,6 +308,7 @@ enum ScheduledJobRunner {
             }
         }
         defer { job.fireInFlight = false }
+        guard Self.isSupportedInThisBuild else { return nil }
         let registry = AgentJobRegistry.shared
         var prompt = job.prompt ?? ""
         if let up = upstreamJobId, let upstream = registry.job(id: up) {
@@ -698,7 +707,8 @@ enum JobInsuranceNotification {
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+            // Completion/start notifications must not request permission over another app.
+            // Permission is requested only from the explicit Settings action.
         }
         let content = UNMutableNotificationContent()
         content.title = title

@@ -29,6 +29,13 @@ struct FollowUpSessionIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<SendPromptResult> & ProvidesDialog {
+#if MINIS_PERSONAL_TEAM
+        if Bundle.main.object(forInfoDictionaryKey: "MinisPersonalBuild") as? Bool == true {
+            throw NSError(domain: "MinisPersonal.Shortcuts", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "个人版首版已关闭通过快捷指令自动运行任务。"
+            ])
+        }
+#endif
         BackgroundKeepAliveManager.shared.setup()
 
         // [T-shortcuts-eager-keepalive] AppIntent-woken processes get very

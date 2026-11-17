@@ -49,6 +49,13 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack(path: $navPath) {
             List {
+#if MINIS_PERSONAL_TEAM
+                Section("手机控制") {
+                    NavigationLink("手机控制中心") {
+                        PersonalControlCenter { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showTerminal = true } }
+                    }
+                }
+#endif
                 Section {
                     NavigationLink {
                         ProviderInstancesView()
@@ -74,7 +81,11 @@ struct SettingsSheet: View {
                 } header: {
                     Text("LLM Providers")
                 } footer: {
+#if MINIS_PERSONAL_TEAM
+                    Text("使用 API Key 或兼容接口配置模型。服务商由你选择，发送给模型的内容由该服务商处理。")
+#else
                     Text("Configure which models the agent uses, manage API keys & OAuth for each provider, and create model groups for fallback or load balancing.")
+#endif
                 }
 
                 Section("Appearance") {
@@ -93,6 +104,32 @@ struct SettingsSheet: View {
                     }
                 }
 
+#if MINIS_PERSONAL_TEAM
+                Section("任务工具") {
+                    NavigationLink("可用工具") { ToolsSettingsView() }
+                    NavigationLink("子代理") { HelperSettingsView() }
+                    NavigationLink("MCP 集成") { MCPIntegrationsView() }
+                    NavigationLink("记忆") { MemoryManagementView() }
+                    NavigationLink("高级工具") {
+                        List {
+                            NavigationLink("技能") { SkillsManagementView() }
+                            NavigationLink("全局行为设定") { SoulSettingsView() }
+                            NavigationLink("环境变量") { EnvironmentVariablesView() }
+                            NavigationLink("共享文件夹") { SharedFoldersSettingsView() }
+                            NavigationLink("外部文件夹") { MountedFoldersSettingsView() }
+                            NavigationLink("Linux 环境管理") { RootfsManagementView() }
+                            Button("打开终端") {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showTerminal = true }
+                            }
+                        }.navigationTitle("高级工具")
+                    }
+                }
+                Section("文件与备份") {
+                    NavigationLink("存储") { StorageManagementView() }
+                    NavigationLink("备份与恢复") { BackupAndRestoreView() }
+                }
+#else
                 Section("Agent Runtime") {
                     // [T-tools-granular-switches] First row: per-tool switches.
                     NavigationLink {
@@ -241,7 +278,11 @@ struct SettingsSheet: View {
                         NavigationLink {
                             // v2 is the default sync engine; legacy v1
                             // settings page is unreachable from here.
+#if MINIS_PERSONAL_TEAM
+                            ContentUnavailableView("此版本不支持云同步", systemImage: "icloud.slash", description: Text("聊天与文件保存在本机。"))
+#else
                             CloudSyncSettingsV2View()
+#endif
                         } label: {
                             Label {
                                 Text("iCloud Sync")
@@ -274,6 +315,7 @@ struct SettingsSheet: View {
                     }
                 }
 
+#endif
                 Section("Permissions") {
                     NavigationLink {
                         OffloadPermissionSettingsView()
@@ -348,6 +390,7 @@ struct SettingsSheet: View {
                                 .background(.teal, in: Circle())
                         }
                     }
+#if !MINIS_PERSONAL_TEAM
                     Button {
                         showFeedbackDialog = true
                     } label: {
@@ -374,6 +417,7 @@ struct SettingsSheet: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     }
+#endif
                 }
 
             }

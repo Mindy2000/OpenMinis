@@ -540,6 +540,10 @@ final class CloudSyncEngine: ObservableObject {
     }
 
     func start() async {
+#if MINIS_PERSONAL_TEAM
+        syncStatus = .disabled
+        return
+#endif
         guard isEnabled else {
             syncStatus = .disabled
             return

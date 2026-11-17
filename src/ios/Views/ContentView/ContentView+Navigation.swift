@@ -131,6 +131,10 @@ extension ContentView {
     }
 
     func fetchAlarmsIfNeeded() {
+#if MINIS_PERSONAL_TEAM
+        hasAlarms = false
+        return
+#else
         // AlarmOffloadBridge references AlarmKit types (AlarmMetadata).
         // On OS versions where AlarmKit doesn't exist (e.g. macOS 14),
         // merely referencing the class triggers Swift runtime type resolution
@@ -147,6 +151,7 @@ extension ContentView {
         // first, then "does the framework actually exist".
         guard #available(iOS 26.0, *), alarmkit_is_usable() else { return }
         _fetchAlarmsImpl()
+#endif
     }
 
     @available(iOS 26.0, *)

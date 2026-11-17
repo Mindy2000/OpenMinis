@@ -14,6 +14,10 @@ enum ImageEndpointMode: String, Codable, Hashable, CaseIterable {
 /// A configured provider source (type + credential + label).
 /// Multiple instances of the same type are allowed (e.g. two Anthropic accounts).
 struct ProviderInstance: Identifiable, Codable, Hashable {
+    var isAvailableInThisBuild: Bool {
+        providerType.supportsCredentialInThisBuild(credentialType)
+    }
+
     let id: String
     var label: String
     let providerType: ProviderType

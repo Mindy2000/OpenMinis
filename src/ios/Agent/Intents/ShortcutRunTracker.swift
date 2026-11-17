@@ -367,7 +367,8 @@ enum ShortcutRunTracker {
         }
 
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        // Completion/start notifications must not request permission over another app.
+        // Permission is requested only from the explicit Settings action.
 
         let action = UNNotificationCategory(
             identifier: notificationCategoryId,

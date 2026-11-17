@@ -1,7 +1,9 @@
 import AVFoundation
 import SwiftUI
+import UserNotifications
 
 struct EnhancedBackgroundSettingsView: View {
+    @State private var notificationPermissionMessage: String?
     @ObservedObject private var keepAlive = BackgroundKeepAliveManager.shared
     @ObservedObject private var deepLink = DeepLinkCoordinator.shared
     // Owns the preview synthesizer and routes its audio-session intent through
@@ -62,6 +64,13 @@ struct EnhancedBackgroundSettingsView: View {
 
             Section {
                 Toggle("Task Notifications", isOn: $keepAlive.backgroundNotificationsEnabled)
+                Button("允许任务通知") {
+                    Task {
+                        let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+                        notificationPermissionMessage = allowed ? "任务通知已允许。" : "未开启通知，任务仍可运行。需要通知时可在系统设置中开启。"
+                    }
+                }
+                if let notificationPermissionMessage { Text(notificationPermissionMessage).foregroundStyle(.secondary) }
             } footer: {
                 Text("Show local notifications when agent tasks start and complete, including tasks triggered by Shortcuts.")
             }
@@ -74,7 +83,11 @@ struct EnhancedBackgroundSettingsView: View {
                 // `liveActivityPrivacyMode` so existing installs keep their setting.
                 Toggle("Task Status Privacy", isOn: $keepAlive.liveActivityPrivacyMode)
             } footer: {
+                #if MINIS_PERSONAL_TEAM
+                Text("在任务通知中隐藏会话标题、工具状态和回复内容。")
+#else
                 Text("Hide session content on the Lock Screen, in the Dynamic Island and in notifications. Only the number of completed tasks and the elapsed time are shown — no session titles, tool status or reply content.")
+#endif
             }
 
             Section {
@@ -148,6 +161,7 @@ struct EnhancedBackgroundSettingsView: View {
 
             // MARK: - Other Settings
 
+#if !MINIS_PERSONAL_TEAM
             Section {
                 Toggle("Location Tracking", isOn: $keepAlive.locationTrackingEnabled)
                     .focusHighlight(shouldFocus("locationTrackingEnabled", current: keepAlive.locationTrackingEnabled))
@@ -159,6 +173,7 @@ struct EnhancedBackgroundSettingsView: View {
             } footer: {
                 Text("Lets the agent keep working in the background and keeps the task Live Activity refreshing in real time. Uses coarse, low-accuracy location only as a background heartbeat — it does not track or store your precise location.")
             }
+#endif
 
             Section {
                 // [T-keepalive-survival-tier] Shows the app's background

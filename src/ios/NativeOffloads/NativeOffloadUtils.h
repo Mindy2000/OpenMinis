@@ -84,6 +84,12 @@ NSDictionary *noff_json_error(NSString *tool, NSString *action,
 /// If compact=YES, no whitespace. If quiet=YES, emit only the "data" field.
 void noff_emit_json(int fd, NSDictionary *dict, BOOL compact, BOOL quiet);
 
+/// Returns YES after emitting a clear unavailable error in the personal build.
+BOOL noff_reject_personal_build(NSString *tool, int stdout_fd);
+
+/// Require foreground confirmation immediately before a personal-build EventKit mutation.
+BOOL noff_confirm_personal_event_write(NSString *tool, NSString *action, int argc, char **argv);
+
 // ── Help output ──
 
 /// Write a help string to stderr_fd.

@@ -39,12 +39,9 @@ final class DebugAuthenticator: @unchecked Sendable {
     private var nonceSet: Set<String> = []
     private var lastPersistedUse: [String: Date] = [:]
     private var pairInFlight = false
-    /// clientName -> last approval time; re-pair within this window skips the alert.
-    private var trustWindow: [String: Date] = [:]
 
     private static let idleTTL: TimeInterval = 30 * 86400
     private static let tsWindow: TimeInterval = 120
-    private static let trustTTL: TimeInterval = 600
     private static let nonceCapacity = 1024
     private static let persistUseInterval: TimeInterval = 3600
 
@@ -265,7 +262,6 @@ final class DebugAuthenticator: @unchecked Sendable {
                                  grantedAt: now, lastUsed: now)
         lock.lock()
         tokens[tokId] = record
-        trustWindow[clientName] = now
         lock.unlock()
         persistTokens()
         logger.info("paired client=\(clientName) tok=\(tokId) mode=\(isPlain ? "plain" : "x25519")")
@@ -302,20 +298,9 @@ final class DebugAuthenticator: @unchecked Sendable {
     }
 
     private func requestApproval(clientName: String, fingerprint: String?) async -> Bool {
-        lock.lock()
-        let trusted = trustWindow[clientName].map { Date().timeIntervalSince($0) < Self.trustTTL } ?? false
-        lock.unlock()
-        if trusted {
-            logger.info("pair auto-approved (trust window) client=\(clientName)")
-            return true
-        }
-        #if targetEnvironment(simulator)
-        // Simulator builds auto-approve so automated tests can pair headlessly.
-        logger.info("pair auto-approved (simulator) client=\(clientName)")
-        return true
-        #else
+        // A caller-supplied name does not establish trust. Personal builds
+        // require visible approval for every new token, including in Simulator.
         return await Self.presentApprovalAlert(clientName: clientName, fingerprint: fingerprint)
-        #endif
     }
 
     @MainActor
@@ -395,7 +380,6 @@ final class DebugAuthenticator: @unchecked Sendable {
         lock.lock()
         let count = tokens.count
         tokens.removeAll()
-        trustWindow.removeAll()
         lock.unlock()
         persistTokens()
         return count

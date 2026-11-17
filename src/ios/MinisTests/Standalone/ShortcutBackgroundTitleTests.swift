@@ -90,8 +90,16 @@ do {
         check("a deferred-text flush precedes the title call",
               lastFlush != nil && lastFinalFlushLog != nil && lastFlush!.lowerBound > lastFinalFlushLog!.lowerBound)
         let between = lastFlush.map { String(vm[$0.upperBound..<t.lowerBound]) } ?? ""
-        check("…with nothing but comments between them",
-              between.split(separator: "\n").allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty || $0.trimmingCharacters(in: .whitespaces).hasPrefix("//") })
+        // Bridge-echo normalization now deliberately sits between flush and
+        // title. Protect the data-flow invariant rather than requiring the
+        // old adjacent source layout.
+        let codeBetween = between.split(separator: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        check("normalization preserves the flush-to-title flow without early exit or re-deferral",
+              !codeBetween.contains("return") && !codeBetween.contains("continue")
+              && !codeBetween.contains("streamingUIUpdatesSuspended =")
+              && !codeBetween.contains("deferStreamingTextUpdate"))
         // And no second flush left behind after it in the same block (would
         // mean the move was a copy, not a move).
         let after = vm[t.upperBound...]

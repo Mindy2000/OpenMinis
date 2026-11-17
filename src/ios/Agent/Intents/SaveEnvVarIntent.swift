@@ -45,6 +45,13 @@ struct SaveEnvVarIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+#if MINIS_PERSONAL_TEAM
+        if Bundle.main.object(forInfoDictionaryKey: "MinisPersonalBuild") as? Bool == true {
+            throw NSError(domain: "MinisPersonal.Shortcuts", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "个人版首版已关闭通过快捷指令自动运行任务。"
+            ])
+        }
+#endif
         let text = self.text
         let suffix = self.suffix
         let saved = try await MainActor.run {

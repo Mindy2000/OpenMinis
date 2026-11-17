@@ -1,0 +1,184 @@
+Personal Team build candidate
+
+Generate from the repository root:
+  python3 scripts/prepare_personal_team.py --bundle-id com.YOURNAME.minis
+
+Open src/ios/MinisPersonal.xcodeproj and choose the MinisPersonal scheme.
+The generated project keeps only the Minis app target. It does not embed the
+share, widget or file-provider extensions. The original project is unchanged.
+Use a unique bundle identifier and select your own Personal Team in Xcode.
+Do not enable automatic provisioning from a script until the intended account
+and physical device are selected by the user.
+
+PersonalTeam.entitlements requests no additional capabilities. Xcode still
+needs to supply normal application identity, signing and provisioning data.
+An unsigned successful build cannot be installed as a trusted development app.
+
+MINIS_PERSONAL_TEAM selects app-private Library/PersonalContainer storage,
+disables shared preferences and prevents the two CloudKit sync engines from
+starting. This is a separate application identity and data container. It does
+not import the simulator's API keys, conversations or pairing credentials.
+
+CloudKit sync, iCloud backups, cross-app sharing, widgets, Files extension,
+HealthKit, HomeKit, NFC and WeatherKit are outside this candidate's supported
+feature set. Their full UI/runtime behavior has not been audited for this
+profile. The intended first-device test is API chat, the local shell and an
+explicitly paired iCTRL Settings read only.
+
+Regenerate after upstream project changes; do not hand-maintain the generated
+project. No provisioning profile, Apple credentials or private API key is
+included. Real-device installation, entitlement acceptance, DDI, lock-screen
+behavior and operation after disconnecting the Mac still require device tests.
+
+Eight-check follow-up (2026-11-10)
+
+The generated app is displayed as Minis Personal. It also includes a manual
+"设备调试服务准备" page in Settings. The page reuses pinned iCTRL DDI code and
+IDevice v0.1.68. The two repositories must remain siblings. The framework is
+linked from iCTRL/Frameworks rather than copied into the source snapshot.
+No VPN is enabled, pairing record imported, image downloaded or mount started
+automatically. Mounting is disabled on the simulator. Device mounting and
+operation after disconnect/reboot still require the actual phone.
+
+Unified commands, from OpenMinis:
+  python3 scripts/personal_workflow.py prepare --bundle-id YOUR.UNIQUE.ID
+  python3 scripts/personal_workflow.py build --platform simulator
+  python3 scripts/personal_workflow.py build --platform device
+  python3 scripts/personal_workflow.py preflight
+  python3 scripts/personal_workflow.py preflight --require-signed
+  python3 scripts/personal_workflow.py status
+  python3 scripts/export_personal_snapshot.py --output /YOUR/OUTPUT/snapshot.zip
+
+Device builds are unsigned by default. `prepare` preserves the existing main
+app bundle ID and development team unless --bundle-id / --team-id override them.
+`build` reuses the generated project and does not regenerate its configuration.
+After selecting the intended Apple account and device, a signed build can use:
+  python3 scripts/personal_workflow.py build --platform device --signed
+If Xcode needs permission to update provisioning, explicitly add
+--allow-provisioning-updates. No command logs into an Apple account.
+Use prepare after adding personal Swift source files or changing app identity. Signing checks require real
+profiles and Apple-anchored signatures; structural success is not permission
+to install. Even a successful signed preflight is not a device runtime test.
+
+Local runtime fixture (no external requests or model quality claim):
+  python3 scripts/tests/personal_runtime_fixture.py
+After simulator UI launch and explicitly approved debug pairing:
+  python3 scripts/tests/personal_runtime_check.py pair
+  python3 scripts/tests/personal_runtime_check.py setup
+  python3 scripts/tests/personal_runtime_check.py run
+  python3 scripts/tests/personal_runtime_check.py background
+  python3 scripts/tests/personal_runtime_check.py after-restart
+  python3 scripts/tests/personal_runtime_check.py cleanup
+The background check is run after manually moving the app to the Home screen.
+Do not launch another app sharing the debug port at the same time. Never print
+the generated private token files. Cleanup revokes the test debug credential.
+
+New debug chat.prompt requests require foreground acceptance. Clients should
+send a fresh requestId and requestExpiresAt (Unix seconds) on first submission,
+then reuse that ID to retrieve the receipt after a transient client timeout.
+Receipts last at most 10 minutes, at most 64 entries, in this process only.
+After an app/process restart, use the recorded sessionId to inspect status;
+do NOT resubmit automatically on an uncertain outcome. Expiry prevents a
+late request from starting after the client has already abandoned it. These
+controls do not give iOS unlimited background execution time.
+
+Recovery
+
+Keep source snapshots separate from device backups. Start with NEW checkouts
+at the base commits in the snapshot manifest; apply each repository's patch
+and copy its explicitly listed new files. Do not reset or overwrite existing
+work. Native dependencies, private keys, provisioning profiles, pairing files
+and conversations are not in the source snapshot. Follow BUILDING.md for
+native dependencies, then regenerate the personal project and rebuild.
+Retain Products and validation logs; Build/Intermediates.noindex is rebuildable.
+Do not delete the simulator's data or app containers as a cache-cleaning step.
+
+For a failed task: inspect its saved session first, cancel if still running,
+and wait for cancellation before submitting a new task. For a pairing failure:
+wait for the pending request to end before retrying; never auto-approve or
+reuse a revoked token. For a DDI failure: recheck pairing-file type, the local
+VPN and matching image set. A reported mount is not persistent across reboots.
+
+Reliability and control-center additions (2026-11-14)
+
+The toolbar tools menu and Settings now link to 手机控制中心:
+- Connection status probes the local tunnel, mounted DDI (device only), runner
+  schema and an authenticated read-only config call using the SAME local task
+  CLI credential. It supports device:<id>, nearby:<id> and legacy loopback keys.
+  It never creates a separate management pairing or claims a simulator DDI mount.
+  Recovery opens LocalDevVPN, DDI setup, the runner, system Settings or terminal.
+- Task execution reuses ChatStore, activity tracking and cached chat view models.
+  Stop/resume are the original implementations, not a second execution engine.
+- Common tasks persist in private Application Support/PersonalTasks. Reusing a
+  template opens a new conversation with its prompt; the user presses Send.
+- Execution scope gates model tool calls in the actual dispatcher, including
+  child sessions. Modes: automatic, ask for this invocation, deny. Existing
+  defaults are preserved. Approvals queue and cancel with the tool task; no
+  response within 60 seconds denies the request. Commands and browser tools
+  can contain multiple actions; these tool categories are not an OS sandbox
+  or a promise of semantic read-only access. Manual terminal/debug operations
+  are not model tool calls and are outside this gate.
+
+DDI transfers download to disk, check available space and expected length,
+retry network failures twice, and preserve the prior file until validation
+and replacement succeed. Import copies in 1 MiB chunks, checks cancellation
+and leaves no partial file. Manifest validation checks plist shape; image
+length checks are not a cryptographic authenticity guarantee. Leaving the
+DDI page cancels an active download. Unknown server size requires retry or
+manual import instead of an unbounded transfer.
+
+A cached prompt receipt is returned BEFORE checking the original acceptance
+expiry or foreground state. Expired/new background requests cannot start new
+work. Receipt lifetime/capacity and process-restart limits above still apply.
+
+Run isolated regressions without starting a simulator:
+  python3 scripts/tests/test_personal_workflow.py
+  python3 scripts/tests/test_personal_models.py
+The latter compiles production model/storage/permission code in a temporary
+Mac harness with a local HTTP fixture; it does not test UIKit or real mounting.
+
+  python3 scripts/tests/test_prompt_receipts.py
+This compiles the actual receipt/acceptance guard with a stub task body and
+foreground state. It checks decision ordering, not iOS background delivery.
+The full simulator follow-up helper is scripts/tests/personal_followup_runtime.py;
+its UI/runtime steps still need execution after sufficient host resources exist.
+The 2026-11-14 simulator candidate builds successfully. The retained unsigned
+device candidate predates these additions; rebuild it before testing this work
+on a phone. Do not mistake the old device bundle for the new control-center build.
+
+Personal feature selection (2026-11-17)
+
+The personal build offers API-key and compatible endpoints. Provider account
+login is unavailable to new configurations and previously stored OAuth
+providers are excluded from selection and model creation. The shared source
+still supports OAuth in the upstream build. MCP-specific service authorization
+is independent and remains available.
+
+The personal defaults enable proactive memory writes and the built-in sub
+agent once. They also enable per-call confirmation for model shell and
+browser use. Later user edits to those preferences are kept. MCP uses the
+original per-server configuration. The Bluetooth tool stays registered and
+requires the system's permission and a compatible Bluetooth peripheral.
+
+The first version disables scheduled runs, task launch through Shortcuts,
+system alarm tools, agent access to the clipboard/location/photo library and
+the already unsupported HealthKit, HomeKit, NFC and WeatherKit. System file
+and photo pickers are independent. The calendar and reminder tools ask for
+foreground confirmation before supported native mutations. A rejected or
+interrupted confirmation leaves the requested mutation unperformed. Local
+task notifications and application background processing remain available
+subject to iOS.
+
+For the initial device test, build the scoped iCTRL runner:
+  python3 scripts/personal_workflow.py build-runner
+It advertises only status, launch Settings, and read the visible Settings
+interface. It rejects changes to runner config via RPC, other apps, UI input,
+and screen streaming. Use this explicitly built runner for phase-one testing.
+Later write-capable phone workflows require a separate decision and implementation.
+
+The validation helper scripts/tests/personal_feature_selection_check.py
+uses the explicitly paired dedicated simulator. Start the local runtime
+fixture and run personal_followup_runtime.py setup first. It tests an API key
+fixture, native tool availability and the MCP loopback test endpoint. Finish
+with personal_followup_runtime.py cleanup. No live model, Apple account or
+Bluetooth peripheral is required for these checks.

@@ -165,6 +165,7 @@ struct BackupDestinationPicker: View {
 
     private var addSection: some View {
         Section {
+#if !MINIS_PERSONAL_TEAM
             Button {
                 showAddServer = true
             } label: {
@@ -179,6 +180,7 @@ struct BackupDestinationPicker: View {
                 }
             }
 
+#endif
             Button {
                 showFolderPicker = true
             } label: {

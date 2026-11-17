@@ -372,6 +372,12 @@ extension ContentView {
         ToolbarItem(placement: .topBarTrailing) {
             if !isSelecting {
                 Menu {
+#if MINIS_PERSONAL_TEAM
+                    Button { activeToolSheet = .personalControl } label: {
+                        Label("手机控制中心", systemImage: "iphone")
+                    }
+#endif
+#if !MINIS_PERSONAL_TEAM
                     Button {
                         showTerminal = true
                     } label: {
@@ -382,6 +388,7 @@ extension ContentView {
                     } label: {
                         Label("Rootfs Management", systemImage: "externaldrive")
                     }
+#endif
                     Divider()
                     Button {
                         activeToolSheet = .browser

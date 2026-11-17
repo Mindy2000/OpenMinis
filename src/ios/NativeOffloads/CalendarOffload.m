@@ -2320,6 +2320,13 @@ static int calendar_handler(int argc, char **argv,
         return NOFF_EXIT_INVALID_ARGS;
     }
 
+    if ([@[@"create", @"update", @"delete", @"remind", @"update-reminder", @"complete-reminder", @"delete-reminder"] containsObject:subcmd]
+        && !noff_confirm_personal_event_write(TOOL_NAME, subcmd, argc, argv)) {
+        noff_emit_json(stdout_fd, noff_json_error(TOOL_NAME, subcmd, NOFF_ERR_AUTHORIZATION_DENIED,
+            @"The user did not confirm this change."), compact, quiet);
+        return NOFF_EXIT_AUTH_DENIED;
+    }
+
     if ([subcmd isEqualToString:@"list"])              return cmd_list(argc, argv, stdout_fd, compact, quiet);
     if ([subcmd isEqualToString:@"reminders"])         return calendar_cmd_reminders(argc, argv, stdout_fd, compact, quiet);
     if ([subcmd isEqualToString:@"freebusy"])          return cmd_freebusy(argc, argv, stdout_fd, compact, quiet);

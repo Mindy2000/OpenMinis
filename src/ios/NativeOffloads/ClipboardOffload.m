@@ -276,6 +276,7 @@ static int cmd_status(int stdout_fd, BOOL compact, BOOL quiet) {
 
 static int clipboard_handler(int argc, char **argv,
                               int stdin_fd, int stdout_fd, int stderr_fd) {
+    if (noff_reject_personal_build(TOOL_NAME, stdout_fd)) return NOFF_EXIT_NOT_AVAILABLE;
     if (noff_has_flag(argc, argv, "--help") || noff_has_flag(argc, argv, "-h")) {
         noff_emit_help(stderr_fd, HELP_TEXT);
         return NOFF_EXIT_SUCCESS;

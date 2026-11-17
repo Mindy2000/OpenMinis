@@ -1000,9 +1000,10 @@ final class ProviderConfigStore: ObservableObject {
 
     // MARK: - Provider Instances
 
-    var instances: [ProviderInstance] { config.instances }
+    var instances: [ProviderInstance] { config.instances.filter(\.isAvailableInThisBuild) }
 
     func addInstance(_ instance: ProviderInstance) {
+        guard instance.isAvailableInThisBuild else { return }
         config.instances.append(instance)
         if instance.credentialType == .oauth {
             // OAuth instances: pre-populate with static built-in list, enriched with models.dev data.
@@ -1156,6 +1157,7 @@ final class ProviderConfigStore: ObservableObject {
     }
 
     func updateInstance(_ instance: ProviderInstance) {
+        guard instance.isAvailableInThisBuild else { return }
         guard let idx = config.instances.firstIndex(where: { $0.id == instance.id }) else { return }
         // If the user changed the base URL or v1 suffix, the previously probed image
         // endpoint may no longer be valid (different upstream). Drop the cached
@@ -1276,11 +1278,11 @@ final class ProviderConfigStore: ObservableObject {
             || id.hasPrefix(SystemVoiceProvider.builtinProviderId + "/") {
             return SystemVoiceProvider.providerInstance
         }
-        return config.instances.first { $0.id == id }
+        return config.instances.first { $0.id == id && $0.isAvailableInThisBuild }
     }
 
     func enabledInstances(for providerType: ProviderType) -> [ProviderInstance] {
-        config.instances.filter { $0.providerType == providerType && $0.isEnabled }
+        instances.filter { $0.providerType == providerType && $0.isEnabled }
     }
 
     /// Export an instance as shareable JSON (includes API key if present).
@@ -1441,6 +1443,8 @@ final class ProviderConfigStore: ObservableObject {
         } else {
             credentialType = .apiKey
         }
+
+        guard providerType.supportsCredentialInThisBuild(credentialType) else { return nil }
 
         // Resolve label conflict
         let existingLabels = Set(config.instances.map(\.label))
@@ -1650,7 +1654,12 @@ final class ProviderConfigStore: ObservableObject {
     // (alphabetic within each provider). This gives the user a predictable
     // layout that survives refreshes and syncs unchanged.
     var modelEntries: [ModelEntry] {
+#if MINIS_PERSONAL_TEAM
+        let unavailable = Set(config.instances.filter { !$0.isAvailableInThisBuild }.map(\.id))
+        return sortedEntries(config.modelEntries.filter { !unavailable.contains($0.providerInstanceId) })
+#else
         sortedEntries(config.modelEntries)
+#endif
     }
 
     /// All entries for one instance (hidden included), newest/most capable
@@ -3090,7 +3099,7 @@ final class ProviderConfigStore: ObservableObject {
             return
         }
 
-        let enabledInstances = config.instances.filter(\.isEnabled)
+        let enabledInstances = instances.filter(\.isEnabled)
         guard !enabledInstances.isEmpty else {
             logger.info("[ModelList] refreshAllModelsIfNeeded: SKIP — no enabled instances")
             return
@@ -3169,6 +3178,7 @@ final class ProviderConfigStore: ObservableObject {
 
     /// Fetch the model list from a provider's API for the given instance.
     static func fetchModelsForInstance(_ instance: ProviderInstance, forceRefresh: Bool = false) async throws -> [LLMModel] {
+        guard instance.isAvailableInThisBuild else { throw URLError(.unsupportedURL) }
         let customBase = instance.effectiveCustomBaseURL
         let appendV1 = instance.appendV1Suffix
         // Custom UA only for custom-base OpenAI/Anthropic-compat instances (proxy/relay);

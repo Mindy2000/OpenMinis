@@ -1,11 +1,12 @@
 import SwiftUI
 
 struct OffloadPermissionDialogModifier: ViewModifier {
+    var enabled = true
     @ObservedObject private var manager = OffloadPermissionManager.shared
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $manager.pendingRequest) { request in
+            .sheet(item: Binding(get: { enabled ? manager.pendingRequest : nil }, set: { _ in })) { request in
                 OffloadPermissionDialogContent(request: request)
                     // Both detents — long arg lists were getting pushed below
                     // the medium detent's bottom edge with the Allow / Deny
@@ -39,7 +40,7 @@ private struct OffloadPermissionDialogContent: View {
                         Text("Permission Request")
                             .font(.title3.bold())
 
-                        Text("The agent wants to use **\(request.commandName)**")
+                        Text("The agent wants to use **\(request.displayLabel)**")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -59,7 +60,13 @@ private struct OffloadPermissionDialogContent: View {
 
                     // Arguments
                     let args = request.parsedArguments
-                    if !args.isEmpty {
+                    if request.singleUse {
+                        Text(request.fullCommand)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(20)
+                    } else if !args.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(Array(args.enumerated()), id: \.offset) { idx, arg in
                                 HStack {
@@ -93,7 +100,7 @@ private struct OffloadPermissionDialogContent: View {
                 Button {
                     OffloadPermissionManager.shared.respond(to: request.id, allowed: true)
                 } label: {
-                    Text("Allow in Session")
+                    Text(request.singleUse ? "允许这一次" : "Allow in Session")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -104,7 +111,7 @@ private struct OffloadPermissionDialogContent: View {
                 Button {
                     OffloadPermissionManager.shared.respond(to: request.id, allowed: false)
                 } label: {
-                    Text("Deny in Session")
+                    Text(request.singleUse ? "拒绝这一次" : "Deny in Session")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -122,7 +129,7 @@ private struct OffloadPermissionDialogContent: View {
 }
 
 extension View {
-    func offloadPermissionDialog() -> some View {
-        modifier(OffloadPermissionDialogModifier())
+    func offloadPermissionDialog(enabled: Bool = true) -> some View {
+        modifier(OffloadPermissionDialogModifier(enabled: enabled))
     }
 }

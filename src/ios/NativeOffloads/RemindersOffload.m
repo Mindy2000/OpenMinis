@@ -192,6 +192,13 @@ static int reminders_handler(int argc, char **argv,
         return NOFF_EXIT_INVALID_ARGS;
     }
 
+    if ([@[@"create", @"update", @"delete", @"complete"] containsObject:subcmd]
+        && !noff_confirm_personal_event_write(TOOL_NAME, subcmd, argc, argv)) {
+        noff_emit_json(stdout_fd, noff_json_error(TOOL_NAME, subcmd, NOFF_ERR_AUTHORIZATION_DENIED,
+            @"The user did not confirm this change."), compact, quiet);
+        return NOFF_EXIT_AUTH_DENIED;
+    }
+
     if ([subcmd isEqualToString:@"list"])     return calendar_cmd_reminders(argc, argv, stdout_fd, compact, quiet);
     if ([subcmd isEqualToString:@"lists"])    return calendar_cmd_reminder_lists(argc, argv, stdout_fd, compact, quiet);   // [T-issue282-list-id]
     if ([subcmd isEqualToString:@"read"])     return calendar_cmd_read_reminder(argc, argv, stdout_fd, compact, quiet);    // [T-issue282-read-by-id]

@@ -1105,7 +1105,8 @@ final class BackgroundKeepAliveManager: NSObject, ObservableObject, CLLocationMa
         guard isBackground else { return }
 
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        // Completion/start notifications must not request permission over another app.
+        // Permission is requested only from the explicit Settings action.
 
         let category = UNNotificationCategory(
             identifier: Self.bgTaskCategoryId,
@@ -2345,7 +2346,7 @@ extension BackgroundKeepAliveManager {
     enum ContinuedMode: String { case off, preferred, fallback }
 
     static let continuedModeKey = "bka.continuedProcessingMode"
-    static let continuedIdPrefix = "com.openminis.app.continued."
+    static let continuedIdPrefix = (Bundle.main.bundleIdentifier ?? "com.openminis.app") + ".continued."
 
     /// The settings switch wins: off (the default) means never. When it is on,
     /// a DEBUG override (bka.continuedProcessingMode) may pick another mode;

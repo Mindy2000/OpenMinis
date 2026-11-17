@@ -27,6 +27,13 @@ struct AskMinisIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+#if MINIS_PERSONAL_TEAM
+        if Bundle.main.object(forInfoDictionaryKey: "MinisPersonalBuild") as? Bool == true {
+            throw NSError(domain: "MinisPersonal.Shortcuts", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "个人版首版已关闭通过快捷指令自动运行任务。"
+            ])
+        }
+#endif
         // Same eager keep-alive discipline as SendPromptIntent: arm before any
         // await so an intent-woken process isn't suspended before the send path
         // flips isActive. No-op unless enhancedBackgroundEffective is on.

@@ -62,3 +62,17 @@ Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apac
 ## Removed / historical
 
 - **swift-markdown-ui** (MIT) — formerly vendored under `deps/swift-markdown-ui`; no longer referenced by the Xcode project or imported by any source file, and is not part of the open-source tree.
+
+## Optional Personal Team device-preparation integration
+
+The generated `MinisPersonal.xcodeproj` additionally uses:
+
+| Component | Pinned source | License / notices |
+|---|---|---|
+| DDI Swift adapter (adapted) | OpenMinis/iCTRL `c1e4268859ba858d1579f7b846a56cb40641b7f6` | Apache-2.0; `src/ios/PersonalAutomation/Vendor/LICENSE-iCTRL.txt` |
+| IDevice native framework | jkcoxson/idevice `v0.1.68`, prepared by the sibling iCTRL fetch script | MIT; `src/ios/PersonalAutomation/Vendor/LICENSE-idevice.txt` |
+
+Adapter changes and provenance are recorded in `PersonalAutomation/Vendor/NOTICE.txt`.
+The generator bundles these notices in the personal app. Developer disk images
+are not bundled; the manual screen supports user import or explicit download.
+No device pairing file or account credential is shipped with this integration.

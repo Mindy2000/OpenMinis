@@ -155,6 +155,14 @@ enum ProviderType: String, Codable, CaseIterable, Hashable, Sendable {
 
     /// True when this build can't actually use the provider (synced from a newer app).
     var isUnsupported: Bool { self == .unsupported }
+
+    nonisolated func supportsCredentialInThisBuild(_ credential: ProviderCredential) -> Bool {
+#if MINIS_PERSONAL_TEAM
+        credential == .apiKey && self != .antigravity && self != .githubCopilot
+#else
+        true
+#endif
+    }
 }
 
 // MARK: - Credential Type

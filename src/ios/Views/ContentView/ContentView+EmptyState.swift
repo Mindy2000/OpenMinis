@@ -33,6 +33,12 @@ extension ContentView {
     var emptyState: some View {
         let hasProviders = !providerStore.instances.isEmpty
         let hasGroups = !providerStore.modelGroups.isEmpty
+#if MINIS_PERSONAL_TEAM
+        let providerHelp: LocalizedStringKey = "配置 API Key 或兼容接口"
+#else
+        let providerHelp: LocalizedStringKey = "Configure an API key or sign in with OAuth"
+#endif
+
 
         return VStack(spacing: 32) {
             Spacer()
@@ -57,7 +63,7 @@ extension ContentView {
                 setupStep(
                     number: 1,
                     title: "Add a Provider",
-                    subtitle: hasProviders ? "Done" : "Configure an API key or sign in with OAuth",
+                    subtitle: hasProviders ? "Done" : providerHelp,
                     isDone: hasProviders
                 ) {
                     if !hasProviders {

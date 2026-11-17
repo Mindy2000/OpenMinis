@@ -173,6 +173,24 @@ final class DebugJSONRPC: @unchecked Sendable {
             return try handleReadFile(params: params)
         case "debug.writeFile":
             return try handleWriteFile(params: params)
+#if MINIS_PERSONAL_TEAM
+        case "debug.personal.status":
+            return await MainActor.run {
+                var sync = false
+                if #available(iOS 17.0, *) { sync = SyncV2Bootstrap.isEnabled }
+                return ["personalBuild": Bundle.main.object(forInfoDictionaryKey: "MinisPersonalBuild") as? Bool ?? false,
+                 "storageRoot": SharedContainerStore.persistentContainer.path,
+                 "syncEnabled": sync,
+                 "ddiFilesComplete": DeveloperDiskImageStore.isComplete] as [String: Any]
+            }
+        case "debug.personal.validatePairing":
+            let encoded = params["data"] as? String ?? ""
+            guard let data = Data(base64Encoded: encoded), data.count <= 100_000 else {
+                throw RPCError(code: -32602, message: "Invalid or oversized pairing fixture")
+            }
+            do { try PairingFileStore.validate(data); return ["accepted": true] }
+            catch { return ["accepted": false, "reason": error.localizedDescription] }
+#endif
         case "debug.shellExecute":
             return try await handleShellExecute(params: params)
         case "debug.appInfo":

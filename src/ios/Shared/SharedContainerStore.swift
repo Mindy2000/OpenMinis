@@ -5,10 +5,27 @@ import Foundation
 enum SharedContainerStore {
     static let appGroupID = "group.com.openminis.app"
 
+    /// Personal Team builds have no shared-container entitlement. Keep their
+    /// persistent files inside this app's Library instead.
+    static var persistentContainer: URL {
+#if MINIS_PERSONAL_TEAM
+        return FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PersonalContainer", isDirectory: true)
+#else
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+            ?? FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("UnsharedContainer", isDirectory: true)
+#endif
+    }
+
     private static let pendingShareKey = "pendingShare"
 
     static var sharedDefaults: UserDefaults? {
+#if MINIS_PERSONAL_TEAM
+        return nil
+#else
         UserDefaults(suiteName: appGroupID)
+#endif
     }
 
     /// Directory in the shared container for transferring attachment files.

@@ -462,7 +462,7 @@ struct AddProviderView: View {
             // the gate that actually matters, since it stands between the user
             // and the first network call.
             return $0 != .openAIResponses && $0 != .antigravity
-                && !$0.isUnsupported
+                && !$0.isUnsupported && $0.supportsCredentialInThisBuild(.apiKey)
         }
     }
 
@@ -472,6 +472,9 @@ struct AddProviderView: View {
             ForEach(visibleProviderTypes, id: \.self) { type in
                 Button {
                     selectedType = type
+#if MINIS_PERSONAL_TEAM
+                    selectedCredential = .apiKey
+#endif
                     // Only seed the label when the user hasn't typed
                     // their own. Without this guard, switching back and
                     // forth between provider types silently overwrites
@@ -721,11 +724,15 @@ struct AddProviderView: View {
                     }
             }
 
+#if MINIS_PERSONAL_TEAM
+            apiKeySection
+#else
             if selectedCredential == .apiKey {
                 apiKeySection
             } else {
                 oauthSection
             }
+#endif
 
             if let error = errorMessage {
                 Section {
@@ -1065,7 +1072,7 @@ struct AddProviderView: View {
 
     @MainActor
     private func startOAuth() async {
-        guard let type = selectedType else { return }
+        guard let type = selectedType, type.supportsCredentialInThisBuild(.oauth) else { return }
         errorMessage = nil
         do {
             switch type {
@@ -1155,6 +1162,9 @@ struct AddProviderView: View {
                 oauthAuthTime = nil
                 pendingInstanceId = UUID().uuidString
             }
+#if MINIS_PERSONAL_TEAM
+            selectedType = nil
+#endif
             selectedCredential = nil
             useResponsesAPI = false
             apiKeyInput = ""
@@ -1209,7 +1219,7 @@ struct AddProviderView: View {
         case .openRouter: return "sk-or-..."
         case .openAIResponses: return "sk-..."
         case .xAI: return "xai-..."
-        case .kimiCode: return "" // OAuth only
+        case .kimiCode: return "Kimi API Key..."
         case .githubCopilot: return "" // OAuth only
         case .unsupported: return ""
         }
@@ -1239,6 +1249,9 @@ struct AddProviderView: View {
     }
 
     private func availableCredentials(for type: ProviderType) -> [ProviderCredential] {
+#if MINIS_PERSONAL_TEAM
+        return type.supportsCredentialInThisBuild(.apiKey) ? [.apiKey] : []
+#else
         switch type {
         case .antigravity:
             return [.oauth]
@@ -1261,6 +1274,7 @@ struct AddProviderView: View {
         default:
             return [.apiKey, .oauth]
         }
+#endif
     }
 
     private func credentialDescription(type: ProviderType, credential: ProviderCredential) -> String {

@@ -58,7 +58,7 @@ final class AgentLiveActivityManager {
     private var isFinishing = false
 
     private static let isActivityKitAvailable: Bool = {
-        #if targetEnvironment(macCatalyst)
+        #if MINIS_PERSONAL_TEAM || targetEnvironment(macCatalyst)
         return false
         #else
         if ProcessInfo.processInfo.isiOSAppOnMac {

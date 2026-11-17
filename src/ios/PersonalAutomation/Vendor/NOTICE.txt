@@ -1,0 +1,4 @@
+DDI adapter: adapted from OpenMinis/iCTRL commit c1e4268859ba858d1579f7b846a56cb40641b7f6 (Apache-2.0).
+Native IDevice framework: jkcoxson/idevice v0.1.68 (MIT), fetched by the pinned iCTRL fetch script.
+This integration does not bundle developer disk images. The user can import matching files or explicitly download using the adapter UI.
+Changes: Minis callback scheme, Swift 6 concurrency annotations and one-shot completion gate, protected pairing-file backup exclusion, custom manual UI.

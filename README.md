@@ -1,3 +1,59 @@
+# OpenMinis Personal
+
+OpenMinis 的 iOS 个人版分支。把个人签名构建、iPhone 控制准备和任务管理放进同一套流程。
+
+- **个人版构建** · 独立应用标识、本地数据容器、单主应用构建及安装预检。
+- **手机控制中心** · 检查本机连接、调试服务、iCTRL 和授权状态，集中提供恢复入口。
+- **任务与授权** · 查看进度、停止后继续、保存常用任务，按工具设置逐次确认。已接受请求支持安全重取回执。
+
+An iOS personal-build fork of OpenMinis. It adds a single-app build profile, a
+phone control dashboard, and a task workflow with reusable prompts and per-call approvals.
+
+**Source preview.** Simulator and unsigned device builds pass. The selected
+feature checks cover local memory writes, sub-agents, MCP calls and tool
+availability. Physical iPhone signing, installation, DDI mounting and Bluetooth
+peripheral testing remain pending. The initial iCTRL validation profile opens
+and reads iOS Settings. The included Android tree follows the upstream baseline.
+
+## Build the personal version
+
+Check these repositories out as siblings, with directory names `OpenMinis` and `iCTRL`.
+
+```sh
+git clone --branch personal-preview --recurse-submodules https://github.com/Mindy2000/OpenMinis.git OpenMinis
+git clone --branch personal-preview https://github.com/Mindy2000/iCTRL.git iCTRL
+git -C iCTRL checkout 52eb667df52e3ca9ca9a7d506a12cab020de9ac7
+IDEVICE_WITH_SIM=1 bash iCTRL/Scripts/fetch-idevice.sh
+cd OpenMinis
+```
+
+Follow the iOS prerequisites and native dependency steps in [BUILDING.md](BUILDING.md),
+then prepare and build with the Xcode version used for this preview (26.6):
+
+```sh
+python3 scripts/personal_workflow.py prepare --bundle-id com.example.personalminis
+xcodebuild -resolvePackageDependencies -project src/ios/MinisPersonal.xcodeproj -scheme MinisPersonal -clonedSourcePackagesDirPath ../build/spm
+python3 scripts/personal_workflow.py build --platform simulator
+```
+
+For the unsigned device build, use `build --platform device`, then `build-runner`,
+then `preflight`. Each tester signs with their own development team. See the
+[personal build guide](src/ios/Configs/PersonalTeam.README.txt) for settings and tests.
+
+The app supports API keys and compatible endpoints. Keep your API keys, pairing
+records and signing materials on your own device. Provider requests follow the
+provider you configure.
+
+## Upstream and licensing
+
+Based on [OpenMinis `1a71df0`](https://github.com/OpenMinis/OpenMinis/commit/1a71df0f381cefde80bf912b723de6f9831bc177)
+and the [pinned iCTRL companion](https://github.com/Mindy2000/iCTRL/tree/52eb667df52e3ca9ca9a7d506a12cab020de9ac7).
+Modifications by Mindy2000, source publication 2026-11-17, under [GPLv3](LICENSE).
+See [third-party licenses](THIRD_PARTY_LICENSES.md) and the
+[iCTRL integration notices](src/ios/PersonalAutomation/Vendor/NOTICE.txt).
+
+---
+
 # OpenMinis
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
