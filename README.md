@@ -15,6 +15,19 @@ availability. Physical iPhone signing, installation, DDI mounting and Bluetooth
 peripheral testing remain pending. The initial iCTRL validation profile opens
 and reads iOS Settings. The included Android tree follows the upstream baseline.
 
+## Personal workflow · 个人版体验
+
+<p align="center">
+  <img src="docs/showcase/tool.png" alt="模拟器中一次本地工具检查" width="32%">
+  <img src="docs/showcase/activity.png" alt="任务活动与授权设置" width="32%">
+</p>
+
+左图为模拟器中的本地工具调用，右图展示活动设置。设备观察使用独立的 iCTRL 验证构建，真机安装仍待验证。
+
+![核心流程](docs/showcase/architecture.svg)
+
+For the personal branch, start with **Build the personal version** below. Review the [build settings](src/ios/Configs/PersonalTeam.README.txt) and the paired [iCTRL branch](https://github.com/Mindy2000/iCTRL/tree/personal-preview) before testing. The upstream guide below covers a broader set of features.
+
 ## Build the personal version
 
 Check these repositories out as siblings, with directory names `OpenMinis` and `iCTRL`.
